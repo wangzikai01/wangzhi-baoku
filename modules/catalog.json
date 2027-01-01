@@ -1,0 +1,38 @@
+[
+  {
+    "key": "ledger",
+    "name": "账本",
+    "legacyName": "账本",
+    "version": 1
+  },
+  {
+    "key": "sudoku",
+    "name": "数独",
+    "legacyName": "数独",
+    "version": 1
+  },
+  {
+    "key": "minesweeper",
+    "name": "扫雷",
+    "legacyName": "扫雷",
+    "version": 1
+  },
+  {
+    "key": "poetry",
+    "name": "古诗文",
+    "legacyName": "古诗文",
+    "version": 1
+  },
+  {
+    "key": "exam",
+    "name": "考公答题",
+    "legacyName": "考公答题",
+    "version": 1
+  },
+  {
+    "key": "zongce",
+    "name": "综测记录",
+    "legacyName": "综测记录",
+    "version": 1
+  }
+]

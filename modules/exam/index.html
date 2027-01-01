@@ -1,0 +1,98 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no">
+<title>考公答题</title>
+<style>
+{{style.css}}</style>
+</head>
+<body>
+
+  <!-- ============ 答题 ============ -->
+  <div class="screen on" id="scr-quiz">
+    <div class="topbar">
+      <div class="tb-row">
+        <span class="tb-title">考公答题</span>
+        <span class="tb-sp"></span>
+        <span class="tb-badge" id="quizBadge">—</span>
+      </div>
+      <div class="tabs">
+        <button class="tab on" data-go="quiz">答题</button>
+        <button class="tab" data-go="hist">历史</button>
+        <button class="tab" data-go="wrong">错题</button>
+        <button class="tab" data-go="toc">目录</button>
+      </div>
+    </div>
+    <div class="pad" id="quizBody"></div>
+  </div>
+
+  <!-- ============ 历史 ============ -->
+  <div class="screen" id="scr-hist">
+    <div class="topbar">
+      <div class="tb-row">
+        <span class="tb-title">答题历史</span>
+        <span class="tb-sp"></span>
+        <span class="tb-badge" id="histBadge">—</span>
+      </div>
+      <div class="tabs">
+        <button class="tab" data-go="quiz">答题</button>
+        <button class="tab on" data-go="hist">历史</button>
+        <button class="tab" data-go="wrong">错题</button>
+        <button class="tab" data-go="toc">目录</button>
+      </div>
+    </div>
+    <div class="pad" id="histBody"></div>
+  </div>
+
+  <!-- ============ 错题 ============ -->
+  <div class="screen" id="scr-wrong">
+    <div class="topbar">
+      <div class="tb-row">
+        <span class="tb-title">错题本</span>
+        <span class="tb-sp"></span>
+        <span class="tb-badge" id="wrongBadge">—</span>
+      </div>
+      <div class="tabs">
+        <button class="tab" data-go="quiz">答题</button>
+        <button class="tab" data-go="hist">历史</button>
+        <button class="tab on" data-go="wrong">错题</button>
+      </div>
+    </div>
+    <div class="pad" id="wrongBody"></div>
+  </div>
+
+  <!-- ============ 目录 ============ -->
+  <div class="screen" id="scr-toc">
+    <div class="topbar">
+      <div class="tb-row">
+        <span class="tb-title">目录</span>
+        <span class="tb-sp"></span>
+        <span class="tb-badge" id="tocBadge">—</span>
+      </div>
+      <div class="tabs">
+        <button class="tab" data-go="quiz">答题</button>
+        <button class="tab" data-go="hist">历史</button>
+        <button class="tab" data-go="wrong">错题</button>
+        <button class="tab on" data-go="toc">目录</button>
+      </div>
+    </div>
+    <div class="pad" id="tocBody"></div>
+  </div>
+
+<script>
+{{main.js}}</script>
+
+<div class="toast" id="toast"></div>
+<style>
+  .toast {
+    position: fixed; left: 50%; bottom: 46px; transform: translateX(-50%);
+    background: rgba(42,38,34,.93); color: #FFFFFF;
+    padding: 12px 20px; border-radius: 12px;
+    font-size: 13px; z-index: 300; opacity: 0;
+    transition: opacity .2s; pointer-events: none;
+  }
+  .toast.on { opacity: 1; }
+</style>
+</body>
+</html>

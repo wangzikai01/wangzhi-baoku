@@ -1,0 +1,26 @@
+{
+  "ledger": {
+    "version": 1,
+    "sha256": "bbeb3bbaeb285d15c927fcd6ba4a10806b55d3d75a9bca437f0814044322ff57"
+  },
+  "sudoku": {
+    "version": 1,
+    "sha256": "bf6a24418fdda9680ef10477589f3b7f12802def9d95d73950ccc4106109b0a9"
+  },
+  "minesweeper": {
+    "version": 1,
+    "sha256": "4d5a31bcf425bfa0c1abe7959d3dd80498633281925e86634eddf14c35c68656"
+  },
+  "poetry": {
+    "version": 1,
+    "sha256": "68b1ba5275f1019d677b90c1f352f8fca63dff308daa3aff8152631421a02d5d"
+  },
+  "exam": {
+    "version": 1,
+    "sha256": "8946df671cc5574d62ceb664b05397f9514fdbf4cf6bcac02f268582eb51447d"
+  },
+  "zongce": {
+    "version": 1,
+    "sha256": "5069731cc803918293317ab9c85118fc49247bd0ce2ce0a89983564ef81889cc"
+  }
+}

@@ -10,7 +10,7 @@
 // ============================================================
 
 import React, { useCallback, useEffect, useState } from 'react';
-import { BackHandler } from 'react-native';
+import { Alert, BackHandler } from 'react-native';
 import { StatusBar } from 'expo-status-bar';
 
 import AppListScreen from './src/screens/AppListScreen';
@@ -25,9 +25,13 @@ export default function App() {
   const [reloadToken, setReloadToken] = useState(0);
 
   // 启动时把内置模块写进仓库。
-  // 已经存在的话只覆盖代码，id 和统计数据都保留 —— 所以改了代码账目也不会丢。
+  // 保留模块 id 和统计，优先使用校验通过的较新版本。
   useEffect(() => {
-    BUILTIN_MODULES.forEach((m) => ensureBuiltinModule(m.name, m.html));
+    try {
+      BUILTIN_MODULES.forEach((m) => ensureBuiltinModule(m));
+    } catch (error) {
+      Alert.alert('内置模块初始化失败', error.message);
+    }
     setReloadToken((t) => t + 1);
   }, []);
 

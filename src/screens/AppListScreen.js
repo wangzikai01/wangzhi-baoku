@@ -31,41 +31,14 @@ import {
   markOpened,
   readModuleHtml,
   removeModule,
-  updateModuleHtml,
+  updateModule,
+  rollbackModule,
 } from '../storage/moduleStore';
-import { BUILTIN_MODULES, findBuiltin } from '../data/builtinModules';
+import { fetchManifest, fetchUpdate, validHtml } from '../storage/updates';
+import { BUILTIN_MODULES } from '../data/builtinModules';
 import { SAMPLE_MODULE_HTML, SAMPLE_MODULE_NAME } from '../data/sampleModule';
 
 // ============================================================
-// 更新源配置（改仓库/分支只需要动这里）
-//
-// 【为什么用 jsDelivr 而不是 GitHub 直链】
-//   国内直连 raw.githubusercontent.com 会失败（被墙），
-//   而 jsDelivr 在国内可以直接访问（已实测）。
-//   注意：jsDelivr 只能读取【公开】仓库。
-//
-// 【为什么更新前先请求 purge】
-//   CDN 会缓存文件（分支缓存最长 12 小时），
-//   先调 purge 接口清掉缓存，刚提交的改动才能立刻拉到。
-// ============================================================
-const REPO_OWNER = 'wangzikai01';
-const REPO_NAME = 'wangzhi-baoku';
-const REPO_BRANCH = 'main';
-const REPO_DIR = 'src/data';
-
-const CDN_PREFIX = `https://cdn.jsdelivr.net/gh/${REPO_OWNER}/${REPO_NAME}@${REPO_BRANCH}/${REPO_DIR}`;
-const PURGE_PREFIX = `https://purge.jsdelivr.net/gh/${REPO_OWNER}/${REPO_NAME}@${REPO_BRANCH}/${REPO_DIR}`;
-
-// 模块名到仓库文件名的映射
-const MODULE_FILE_MAP = {
-  '账本': 'ledgerModule.js',
-  '数独': 'sudokuModule.js',
-  '扫雷': 'minesweeperModule.js',
-  '古诗文': 'poetryModule.js',
-  '考公答题': 'examModule.js',
-  '综测记录': 'zongceModule.js',
-};
-
 const TOP_INSET =
   Platform.OS === 'android' ? RNStatusBar.currentHeight || 0 : 44;
 
@@ -93,32 +66,6 @@ function initialFor(name) {
   return s ? s[0] : '?';
 }
 
-// 从 GitHub raw 文件内容中提取 HTML 部分
-// 模块文件格式：export const XXX_HTML = String.raw`...HTML...`;
-function extractHtmlFromModule(rawText) {
-  const startMarker = 'String.raw`';
-  const si = rawText.indexOf(startMarker);
-  if (si < 0) return null;
-  let pos = si + startMarker.length;
-  let out = '';
-  while (pos < rawText.length) {
-    const ch = rawText[pos];
-    if (ch === '\\') {
-      if (pos + 1 < rawText.length) {
-        const next = rawText[pos + 1];
-        if (next === '`') { out += '`'; pos += 2; continue; }
-        if (next === '\\') { out += '\\'; pos += 2; continue; }
-        out += ch; pos++; continue;
-      }
-      out += ch; pos++; continue;
-    }
-    if (ch === '`') break;
-    out += ch; pos++;
-  }
-  return out;
-}
-
-// ------------------------------------------------------------
 // 列表里的一行
 // ------------------------------------------------------------
 function ModuleRow({ item, onPress, onLongPress }) {
@@ -167,7 +114,11 @@ export default function AppListScreen({ onOpenModule, reloadToken }) {
 
   // 从仓库重新读一遍（返回列表页时会因为 reloadToken 变化而重新读）
   const refresh = useCallback(() => {
-    setModules(loadModules());
+    try {
+      setModules(loadModules());
+    } catch (error) {
+      Alert.alert('无法读取模块列表', error.message);
+    }
   }, []);
 
   useEffect(() => {
@@ -208,116 +159,81 @@ export default function AppListScreen({ onOpenModule, reloadToken }) {
 
   // 载入内置示例
   const handleLoadSample = useCallback(() => {
-    addModule(SAMPLE_MODULE_NAME, SAMPLE_MODULE_HTML);
+    try {
+      addModule(SAMPLE_MODULE_NAME, SAMPLE_MODULE_HTML);
+    } catch (error) {
+      Alert.alert('无法载入示例', error.message);
+      return;
+    }
     refresh();
   }, [refresh]);
 
-  // 检查更新：从 CDN 拉取所有内置模块的最新版本
   const handleCheckUpdate = useCallback(async () => {
     setUpdating(true);
-    setUpdateLog('正在连接更新服务器…');
-
+    setUpdateLog('正在获取版本清单…');
     const results = [];
-    let successCount = 0;
-    let failCount = 0;
-
-    for (const mod of BUILTIN_MODULES) {
-      const fileName = MODULE_FILE_MAP[mod.name];
-      if (!fileName) {
-        results.push(`${mod.name}: 未配置更新地址`);
-        failCount++;
-        continue;
-      }
-
-      try {
-        setUpdateLog(`正在更新 ${mod.name}…`);
-
-        // 先清 CDN 缓存（失败也继续，最多拿到旧一点的缓存）
+    try {
+      const manifest = await fetchManifest();
+      for (const mod of BUILTIN_MODULES) {
         try {
-          await fetch(`${PURGE_PREFIX}/${fileName}`);
-        } catch (e) {
-          // 忽略
+          setUpdateLog('正在检查 ' + mod.name + '…');
+          const local = loadModules().find(m => m.builtin && m.key === mod.key);
+          if (!local) throw new Error('未安装');
+          const pkg = await fetchUpdate(local, manifest);
+          if (pkg) updateModule(local.id, pkg);
+          results.push(mod.name + (pkg ? ' 已更新至 v' + pkg.version : ' 无更新'));
+        } catch (error) {
+          results.push(mod.name + ' 更新失败，' + error.message);
         }
-
-        const resp = await fetch(`${CDN_PREFIX}/${fileName}`);
-        if (!resp.ok) {
-          results.push(`${mod.name}: 服务器返回 ${resp.status}`);
-          failCount++;
-          continue;
-        }
-        const rawText = await resp.text();
-        const newHtml = extractHtmlFromModule(rawText);
-        if (!newHtml) {
-          results.push(`${mod.name}: 无法提取模块代码`);
-          failCount++;
-          continue;
-        }
-
-        // 找到本地对应的模块记录
-        const localModules = loadModules();
-        const local = localModules.find((m) => m.builtin && m.name === mod.name);
-        if (!local) {
-          results.push(`${mod.name}: 本地未安装`);
-          failCount++;
-          continue;
-        }
-
-        const result = updateModuleHtml(local.id, newHtml);
-        if (result.ok) {
-          results.push(`${mod.name}: 更新成功`);
-          successCount++;
-        } else {
-          results.push(`${mod.name}: ${result.error}`);
-          failCount++;
-        }
-      } catch (e) {
-        results.push(`${mod.name}: ${String((e && e.message) || e)}`);
-        failCount++;
       }
+    } catch (error) {
+      results.push('获取清单失败，' + error.message);
+    } finally {
+      setUpdateLog(results.join('\n'));
+      setUpdating(false);
+      refresh();
     }
+  }, [refresh]);
 
-    setUpdateLog(results.join('\n'));
-    setUpdating(false);
-
-    if (failCount === 0) {
-      Alert.alert('更新完成', `全部 ${successCount} 个模块已更新到最新版本`);
-    } else {
-      Alert.alert(
-        '更新完成',
-        `成功 ${successCount} 个，失败 ${failCount} 个\n\n${results.join('\n')}`
-      );
-    }
-  }, []);
-
-  // 打开模块
-  const handleOpen = useCallback(
-    (item) => {
-      // 内置模块：每次都直接用最新的打包代码，并顺手把磁盘上的文件同步成新版。
-      // 因为 id 没变，模块的存储空间也没变，所以账目数据不会丢。
-      const builtin = item.builtin ? findBuiltin(item.name) : null;
-
-      let html;
-      if (builtin) {
-        ensureBuiltinModule(builtin.name, builtin.html);
-        html = builtin.html;
-      } else {
-        html = readModuleHtml(item);
+  const handleOpen = useCallback(item => {
+    try {
+      const current = loadModules().find(m => m.id === item.id);
+      if (!current) throw new Error('模块不存在');
+      let html = readModuleHtml(current);
+      if (current.builtin && !validHtml(html, current.sha256)) {
+        const mod = BUILTIN_MODULES.find(m => m.key === current.key);
+        if (!mod) throw new Error('找不到对应的内置模块');
+        html = readModuleHtml(ensureBuiltinModule(mod));
+        Alert.alert('模块文件损坏', '已恢复可用版本');
       }
-
-      if (!html) {
-        Alert.alert('打不开', '模块文件不见了，可能是被清理了');
-        return;
-      }
-
+      if (!html) throw new Error('模块文件不存在或为空');
       markOpened(item.id);
       onOpenModule(item, html);
-    },
-    [onOpenModule]
-  );
+    } catch (error) {
+      Alert.alert('打不开', error.message);
+    }
+  }, [onOpenModule]);
 
   // 长按菜单
   const handleLongPress = useCallback(
     (item) => {
+      if (item.builtin) {
+        const buttons = [{ text: '关闭' }];
+        if (item.previous) buttons.push({
+          text: '回退到 v' + item.previous.version,
+          onPress: () => {
+            try {
+              rollbackModule(item.id);
+              refresh();
+            } catch (error) {
+              Alert.alert('回退失败', error.message);
+            }
+          },
+        });
+        Alert.alert(item.name + ' v' + item.version, item.previous
+          ? '回退只更换模块代码，业务数据不会回退。' : '当前没有可回退的版本。', buttons);
+        return;
+      }
       Alert.alert(item.name, '要做什么？', [
         { text: '取消', style: 'cancel' },
         {
@@ -429,23 +345,23 @@ export default function AppListScreen({ onOpenModule, reloadToken }) {
         visible={settingsVisible}
         transparent
         animationType="fade"
-        onRequestClose={() => setSettingsVisible(false)}
+        onRequestClose={() => !updating && setSettingsVisible(false)}
       >
         <Pressable
           style={styles.modalMask}
-          onPress={() => setSettingsVisible(false)}
+          onPress={() => !updating && setSettingsVisible(false)}
         >
           <Pressable style={styles.modalSheet} onPress={() => {}}>
             <View style={styles.modalHeader}>
               <Text style={styles.modalTitle}>设置</Text>
-              <Pressable onPress={() => setSettingsVisible(false)} hitSlop={10}>
+              <Pressable onPress={() => !updating && setSettingsVisible(false)} hitSlop={10}>
                 <Text style={styles.modalClose}>✕</Text>
               </Pressable>
             </View>
 
             <Text style={styles.modalDesc}>
               从云端拉取所有内置模块的最新版本。{'\n'}
-              更新后需要重新打开模块才能生效。
+              长按模块可查看版本或回退上一次更新。
             </Text>
 
             <View style={styles.modalInfo}>
@@ -477,6 +393,7 @@ export default function AppListScreen({ onOpenModule, reloadToken }) {
 
             <Pressable
               onPress={() => {
+                if (updating) return;
                 setSettingsVisible(false);
                 setUpdateLog('');
               }}

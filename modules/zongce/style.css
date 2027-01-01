@@ -1,0 +1,166 @@
+  * { box-sizing: border-box; -webkit-tap-highlight-color: transparent; }
+  html { -webkit-text-size-adjust: 100%; }
+  body {
+    margin: 0; padding: 0 0 40px;
+    font-family: -apple-system, "PingFang SC", "Microsoft YaHei", sans-serif;
+    background: #F4F5F7; color: #1A1A1A;
+  }
+  button, input, textarea { font-family: inherit; }
+  .screen { display: none; }
+  .screen.on { display: block; }
+
+  /* ---------- 顶栏 ---------- */
+  .topbar {
+    position: sticky; top: 0; z-index: 30;
+    background: #FFFFFF; border-bottom: 1px solid #EFEFF3;
+    padding: 13px 14px 0;
+  }
+  .tb-row { display: flex; align-items: center; gap: 8px; }
+  .tb-title { font-size: 18px; font-weight: 800; letter-spacing: 1px; }
+  .tb-sp { flex: 1; }
+  .tb-badge { font-size: 12px; color: #6B6B73; background: #F2F3F5; border-radius: 8px; padding: 5px 9px; }
+  .tb-badge b { color: #3D5AFE; }
+
+  .tabs { display: flex; gap: 8px; margin-top: 11px; padding-bottom: 11px; }
+  .tab {
+    flex: 1; height: 38px; border: none; border-radius: 10px;
+    background: #F2F3F5; color: #5A5A63; font-size: 14px; font-weight: 700;
+  }
+  .tab.on { background: #3D5AFE; color: #FFFFFF; }
+  .tab:active { opacity: .85; }
+
+  .pad { padding: 14px; }
+  .card {
+    background: #FFFFFF; border-radius: 16px;
+    padding: 18px; margin-bottom: 12px;
+    box-shadow: 0 1px 4px rgba(0,0,0,.04);
+  }
+  .empty { text-align: center; padding: 54px 30px; color: #A8A8B0; font-size: 14px; line-height: 2.1; }
+  .empty .big { font-size: 42px; display: block; margin-bottom: 12px; opacity: .5; }
+
+  /* ---------- 表单 ---------- */
+  .lb {
+    display: block; font-size: 13px; font-weight: 700; color: #6B6B73;
+    margin: 0 0 8px 2px; letter-spacing: 1px;
+  }
+  .lb .must { color: #E23B3B; }
+  .fld {
+    display: block; width: 100%; height: 50px;
+    border: 1px solid #E4E6EA; border-radius: 12px;
+    background: #FAFBFC; color: #1A1A1A;
+    font-size: 16px; padding: 0 14px; margin-bottom: 20px;
+    outline: none; -webkit-appearance: none; appearance: none;
+  }
+  .fld:focus { border-color: #3D5AFE; background: #FFFFFF; }
+  input[type=date].fld { line-height: 50px; }
+
+  /* 选图区 */
+  .picker {
+    border: 2px dashed #D8DCE4; border-radius: 14px;
+    background: #FAFBFC; padding: 26px 16px;
+    text-align: center; color: #9A9AA2; font-size: 14px;
+    line-height: 1.9; margin-bottom: 14px;
+  }
+  .picker .ic { font-size: 36px; display: block; margin-bottom: 8px; opacity: .55; }
+  .picker.has { border-style: solid; border-color: #3D5AFE; background: #FFFFFF; padding: 10px; }
+  .picker img { max-width: 100%; border-radius: 10px; display: block; }
+
+  .pick-btns { display: flex; gap: 10px; margin-bottom: 22px; }
+  /* 关键：file input 直接铺满按钮、设成透明。
+     这样手指点到的是 input 本身，不用 JS 去 .click() ——
+     Android WebView 里对隐藏的 file input 调 .click() 经常没反应。 */
+  .pick-wrap {
+    position: relative; flex: 1; height: 50px;
+    border: 1px solid #E4E6EA; border-radius: 12px;
+    background: #FFFFFF; overflow: hidden;
+  }
+  .pick-wrap .look {
+    position: absolute; left: 0; top: 0; right: 0; bottom: 0;
+    display: flex; align-items: center; justify-content: center;
+    font-size: 14px; font-weight: 700; color: #3A3A42;
+    pointer-events: none;
+  }
+  .pick-wrap input[type=file] {
+    position: absolute; left: 0; top: 0;
+    width: 100%; height: 100%;
+    opacity: 0; z-index: 3; border: 0; padding: 0; margin: 0;
+    cursor: pointer;
+  }
+  .pick-wrap:active { background: #F2F3F5; }
+
+  .big-btn {
+    display: block; width: 100%; height: 52px; margin-top: 6px;
+    border: none; border-radius: 14px;
+    background: #3D5AFE; color: #FFFFFF;
+    font-size: 17px; font-weight: 800; letter-spacing: 2px;
+  }
+  .big-btn:active { opacity: .85; }
+  .big-btn:disabled { background: #C9CED8; }
+  .big-btn.ghost { background: #F2F3F5; color: #3A3A42; }
+
+  /* ---------- 记录列表 ---------- */
+  .rec {
+    display: flex; gap: 13px; align-items: flex-start;
+    background: #FFFFFF; border-radius: 14px;
+    padding: 13px; margin-bottom: 10px;
+    box-shadow: 0 1px 4px rgba(0,0,0,.04);
+  }
+  .rec .thumb {
+    width: 78px; height: 78px; flex: 0 0 78px; border-radius: 10px;
+    background: #F1F2F5; object-fit: cover; display: block;
+  }
+  .rec .mid { flex: 1; min-width: 0; }
+  .rec .nm {
+    font-size: 15px; font-weight: 700; line-height: 1.5;
+    word-break: break-word;
+  }
+  .rec .dt { font-size: 13px; color: #8A8A8E; margin-top: 7px; }
+  .rec .no { font-size: 11px; color: #B5B5BC; margin-top: 5px; }
+  .rec .del {
+    flex: 0 0 auto; border: none; background: transparent;
+    color: #C0C0C8; font-size: 20px; padding: 2px 4px; line-height: 1;
+  }
+  .rec .del:active { color: #E23B3B; }
+
+  .list-head {
+    display: flex; align-items: center; gap: 10px;
+    font-size: 13px; color: #8A8A8E; margin: 2px 2px 12px;
+  }
+  .list-head .sp { flex: 1; }
+  .mini {
+    border: 1px solid #E4E6EA; background: #FFFFFF; color: #6B6B73;
+    border-radius: 9px; padding: 7px 12px; font-size: 12px; font-weight: 700;
+  }
+  .mini.red { border-color: rgba(226,59,59,.35); color: #E23B3B; }
+
+  .tip {
+    font-size: 12px; color: #9A9AA2; line-height: 1.95;
+    margin: 12px 2px 0;
+  }
+
+  /* ---------- 进度 / 提示 ---------- */
+  .mask {
+    position: fixed; left: 0; top: 0; right: 0; bottom: 0;
+    background: rgba(0,0,0,.4); z-index: 200;
+    display: none; align-items: center; justify-content: center;
+  }
+  .mask.on { display: flex; }
+  .mask .box {
+    background: #FFFFFF; border-radius: 16px; padding: 26px 30px;
+    text-align: center; font-size: 14px; color: #4A4A52; min-width: 200px;
+  }
+  .mask .box .sp {
+    width: 30px; height: 30px; margin: 0 auto 14px;
+    border: 3px solid #E4E6EA; border-top-color: #3D5AFE;
+    border-radius: 50%; animation: spin .8s linear infinite;
+  }
+  @keyframes spin { to { transform: rotate(360deg); } }
+
+  .toast {
+    position: fixed; left: 50%; bottom: 46px; transform: translateX(-50%);
+    background: rgba(26,26,26,.93); color: #FFFFFF;
+    padding: 12px 20px; border-radius: 12px; font-size: 13px;
+    z-index: 300; opacity: 0; transition: opacity .2s;
+    pointer-events: none; max-width: 86%; text-align: center; line-height: 1.7;
+  }
+  .toast.on { opacity: 1; }

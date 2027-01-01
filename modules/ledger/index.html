@@ -1,0 +1,320 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no">
+<title>账本</title>
+<style>
+{{style.css}}</style>
+</head>
+<body>
+
+  <!-- 顶部横栏 -->
+  <div class="tabs">
+    <button class="tab on" data-tab="records">记录</button>
+    <button class="tab" data-tab="stats">统计</button>
+    <button class="tab" data-tab="settings">设置</button>
+  </div>
+
+  <!-- 页面一：记录 -->
+  <div class="page on" id="page-records">
+
+    <div class="card" id="sumCard">
+      <div class="sum-head">
+        <span class="sum-label" id="sumLabel">本月支出</span>
+
+        <div class="sum-actions">
+          <button class="eye" id="toggleHide"></button>
+
+          <div class="field-select" id="importSelect">
+            <button class="imp" id="importBtn">导入</button>
+            <div class="fs-menu" id="importMenu">
+              <div class="fs-item" data-src="alipay">支付宝账单</div>
+              <div class="fs-item" data-src="wechat">微信账单</div>
+              <div class="fs-item" data-src="icbc">工商银行</div>
+            </div>
+          </div>
+
+        </div>
+      </div>
+
+      <div class="sum-body">
+        <div class="sum-amount" id="periodExpense">0.00</div>
+        <div class="sum-row" id="sumRow"></div>
+      </div>
+
+      <div class="sum-spacer"></div>
+    </div>
+
+    <button class="add-btn" id="openAdd">＋ 记一笔</button>
+
+    <div class="filters">
+      <div class="frow1">
+        <div class="seg-period js-period">
+          <button data-period="day">日</button>
+          <button data-period="week">周</button>
+          <button class="on" data-period="month">月</button>
+          <button data-period="year">年</button>
+        </div>
+
+        <!-- 收支筛选：全部 / 只支出 / 只收入 -->
+        <div class="seg-period seg-flow js-flow">
+          <button class="on" data-flow="all">全部</button>
+          <button data-flow="expense">支出</button>
+          <button data-flow="income">收入</button>
+        </div>
+
+        <div class="period-nav">
+          <button class="nav-btn js-prev">‹</button>
+          <button class="label js-picker"><span class="js-ptext">—</span></button>
+          <button class="nav-btn js-next">›</button>
+        </div>
+      </div>
+
+      <div class="frow2">
+        <div class="field-select" id="fieldSelect">
+          <button class="fs-btn" id="fsBtn">
+            <span id="fsLabel">全部</span><i class="caret"></i>
+          </button>
+          <div class="fs-menu" id="fsMenu">
+            <div class="fs-item on" data-field="all">全部</div>
+            <div class="fs-item" data-field="amount">金额</div>
+            <div class="fs-item" data-field="name">名称</div>
+          </div>
+        </div>
+
+        <div class="search-box">
+          <span class="ico">🔍</span>
+          <input id="searchInput" type="text" placeholder="搜索金额或名称" autocomplete="off">
+        </div>
+      </div>
+    </div>
+
+    <div id="listWrap"></div>
+  </div>
+
+  <!-- 页面二：统计 -->
+  <div class="page" id="page-stats">
+
+    <div class="filters">
+      <div class="frow1">
+        <div class="seg-period js-period">
+          <button data-period="day">日</button>
+          <button data-period="week">周</button>
+          <button class="on" data-period="month">月</button>
+          <button data-period="year">年</button>
+        </div>
+
+        <div class="seg-period seg-flow js-flow">
+          <button class="on" data-flow="all">全部</button>
+          <button data-flow="expense">支出</button>
+          <button data-flow="income">收入</button>
+        </div>
+
+        <div class="period-nav">
+          <button class="nav-btn js-prev">‹</button>
+          <button class="label js-picker"><span class="js-ptext">—</span></button>
+          <button class="nav-btn js-next">›</button>
+        </div>
+      </div>
+    </div>
+
+    <!-- ① 收支总览 -->
+    <div class="card stat-card">
+      <div class="ov-row">
+        <div class="ov-item">
+          <div class="ov-label">支出</div>
+          <div class="ov-value" id="ovExpense">0.00</div>
+        </div>
+        <div class="ov-item">
+          <div class="ov-label">收入</div>
+          <div class="ov-value income" id="ovIncome">0.00</div>
+        </div>
+        <div class="ov-item">
+          <div class="ov-label">结余</div>
+          <div class="ov-value" id="ovBalance">0.00</div>
+        </div>
+      </div>
+    </div>
+
+    <!-- ② 分类占比 -->
+    <div class="card stat-card">
+      <div class="stat-title" id="donutTitle">支出分类占比</div>
+      <div class="donut-wrap">
+        <div class="donut" id="donutSvg"></div>
+        <div class="donut-center">
+          <div class="donut-total" id="donutTotal">0.00</div>
+          <div class="donut-sub" id="donutSub">总支出</div>
+        </div>
+      </div>
+      <div class="legend" id="catLegend"></div>
+    </div>
+
+    <!-- ③ 对方排行 -->
+    <div class="card stat-card">
+      <div class="stat-title" id="peerTitle">花钱最多的对方 Top 5</div>
+      <div id="peerRank"></div>
+    </div>
+
+    <!-- ④ 趋势 -->
+    <div class="card stat-card" id="trendCard">
+      <div class="stat-title" id="trendTitle">支出趋势</div>
+      <div class="trend" id="trendChart"></div>
+    </div>
+
+    <!-- ⑤ 最大单笔 -->
+    <div class="card stat-card">
+      <div class="stat-title" id="topTitle">最大单笔 Top 5</div>
+      <div id="topList"></div>
+    </div>
+  </div>
+
+  <!-- 页面三：设置 -->
+  <div class="page" id="page-settings">
+
+    <div class="card stat-card">
+      <div class="stat-title">备份</div>
+      <div class="set-desc">
+        把全部账目导出成一个 JSON 文件，存到手机上。<br>
+        换手机、误删之后，可以用这个文件恢复。
+      </div>
+      <div class="set-info" id="backupInfo">—</div>
+      <button class="set-btn primary" id="btnExport">导出备份</button>
+      <button class="set-btn" id="btnImport">从备份恢复</button>
+    </div>
+
+    <div class="card stat-card">
+      <div class="stat-title">数据管理</div>
+      <div class="set-desc">清空之后无法撤销（除非你做过备份）。</div>
+      <button class="set-btn danger" id="btnClear">清空所有账目</button>
+    </div>
+  </div>
+
+  <!-- 记账弹层 -->
+  <div class="mask" id="mask">
+    <div class="sheet">
+      <div class="sheet-head">
+        <div class="sheet-title">记一笔</div>
+        <div class="seg">
+          <button class="on" data-type="expense">支出</button>
+          <button data-type="income">收入</button>
+        </div>
+      </div>
+
+      <div class="amount-box">
+        <span class="yen">¥</span>
+        <input id="amount" type="text" inputmode="decimal" placeholder="0.00" autocomplete="off">
+      </div>
+
+      <input id="note" type="text" placeholder="备注（写清楚点，会自动判断分类）" autocomplete="off">
+      <div class="note-tip">分类根据备注里的关键词自动判断，比如"外卖"→餐饮、"地铁"→交通</div>
+
+      <div class="edit-label">日期</div>
+      <button class="edit-date" id="addDate">—</button>
+
+      <div class="tip" id="tip"></div>
+      <button class="save" id="save">保存</button>
+    </div>
+  </div>
+
+  <!-- 修改记录弹层 -->
+  <div class="mask" id="editMask">
+    <div class="sheet">
+      <div class="sheet-head">
+        <div class="sheet-title">修改记录</div>
+        <div class="seg" id="editSeg">
+          <button class="on" data-type="expense">支出</button>
+          <button data-type="income">收入</button>
+        </div>
+      </div>
+
+      <div class="amount-box">
+        <span class="yen">¥</span>
+        <input id="editAmount" type="text" inputmode="decimal" placeholder="0.00" autocomplete="off">
+      </div>
+
+      <div class="edit-label">分类</div>
+      <div class="cats" id="editCats"></div>
+
+      <div class="edit-label">交易对方</div>
+      <input class="edit-input" id="editPeer" type="text" placeholder="比如：瑞幸咖啡" autocomplete="off">
+
+      <div class="edit-label">备注</div>
+      <input class="edit-input" id="editNote" type="text" placeholder="比如：生椰拿铁" autocomplete="off">
+
+      <div class="edit-label">日期</div>
+      <button class="edit-date" id="editDate">—</button>
+
+      <div class="tip" id="editTip"></div>
+
+      <div class="edit-btns">
+        <button class="edit-del" id="editDelete">删除这条</button>
+        <button class="edit-save" id="editSave">保存</button>
+      </div>
+    </div>
+  </div>
+
+  <!-- 日期选择器弹层 -->
+  <div class="mask" id="pickerMask">
+    <div class="sheet">
+      <div class="picker-head">
+        <div class="picker-title" id="pickerTitle">选择日期</div>
+        <button class="today-btn" id="pickerToday">回到今天</button>
+      </div>
+
+      <div class="picker-nav">
+        <button id="pkPrev">‹</button>
+        <div class="pk-title" id="pkTitle">—</div>
+        <button id="pkNext">›</button>
+      </div>
+
+      <div class="picker-body" id="pickerBody"></div>
+    </div>
+  </div>
+
+  <!-- 隐藏的文件选择框（由「导入」按钮触发） -->
+  <input type="file" id="fileInput"
+         style="position:absolute; left:-9999px; top:0; width:1px; height:1px; opacity:0;">
+
+  <!-- 疑似重复：确认弹窗 -->
+  <div class="dup-mask" id="dupMask">
+    <div class="dup-box">
+      <div class="dup-head">
+        <div class="dup-title">疑似重复的流水</div>
+        <div class="dup-count" id="dupCount"></div>
+      </div>
+
+      <div class="dup-item old">
+        <span class="dup-tag">原本的</span>
+        <div class="dup-line">
+          <span class="dup-amt" id="dupOldAmt">0.00</span>
+          <span class="dup-time" id="dupOldTime"></span>
+        </div>
+        <div class="dup-note" id="dupOldNote"></div>
+      </div>
+
+      <div class="dup-gap"></div>
+
+      <div class="dup-item new">
+        <span class="dup-tag">重复的</span>
+        <div class="dup-line">
+          <span class="dup-amt" id="dupNewAmt">0.00</span>
+          <span class="dup-time" id="dupNewTime"></span>
+        </div>
+        <div class="dup-note" id="dupNewNote"></div>
+      </div>
+
+      <div class="dup-btns">
+        <button id="dupKeepOld">保留<small>原本的</small></button>
+        <button id="dupDropOld" class="danger">删除<small>原本的</small></button>
+        <button id="dupKeepBoth" class="primary">全部保留<small>两条都要</small></button>
+      </div>
+    </div>
+  </div>
+
+  <div class="toast" id="toast"></div>
+
+<script>
+{{main.js}}</script>
+</body>
+</html>

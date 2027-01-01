@@ -1,0 +1,143 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no">
+<title>数独</title>
+<style>
+{{style.css}}</style>
+</head>
+<body>
+
+  <!-- ============ 主菜单 ============ -->
+  <div class="screen on" id="scr-menu">
+    <div class="menu">
+      <div class="menu-logo">数独</div>
+      <div class="menu-sub">S U D O K U</div>
+
+      <button class="resume" id="resumeCard">
+        <span class="resume-top">
+          <span class="resume-title">继续上一局</span>
+          <span class="resume-time" id="rsTime"></span>
+        </span>
+        <span class="resume-sub" id="rsSub"></span>
+        <span class="resume-bar"><i id="rsBar" style="width:0%"></i></span>
+      </button>
+
+      <button class="big-btn primary" id="btnLevels">闯关模式</button>
+      <button class="big-btn" id="btnRandom">随机模式</button>
+      <button class="big-btn" id="btnGuide">技巧教程</button>
+
+      <div class="menu-note">
+        难度按<b>提示数</b>（开局给的已知数字）分级：<br>
+        入门 4×4 / 6×6　·　简单 36~45 个<br>
+        中等 30~35 个　·　困难 25~29 个　·　专家 17~24 个<br>
+        玩到一半退出也没关系，进度会自动保存
+      </div>
+    </div>
+  </div>
+
+  <!-- ============ 关卡列表 ============ -->
+  <div class="screen" id="scr-levels">
+    <div class="topbar">
+      <button class="back" id="lvBack">‹ 返回</button>
+      <span class="topbar-title">闯关模式</span>
+      <span class="topbar-sub" id="lvProgress">0 / 30</span>
+    </div>
+    <div class="lv-grid" id="lvGrid"></div>
+    <div style="padding:4px 14px 0">
+      <button class="big-btn" id="lvGuide" style="height:50px;font-size:15px">📖 技巧教程（不会做就看这个）</button>
+    </div>
+  </div>
+
+  <!-- ============ 随机模式设置 ============ -->
+  <div class="screen" id="scr-random">
+    <div class="topbar">
+      <button class="back" id="rdBack">‹ 返回</button>
+      <span class="topbar-title">随机模式</span>
+      <span class="topbar-sub"></span>
+    </div>
+
+    <div class="card2">
+      <div class="set-label">棋盘大小（行 = 列）</div>
+      <div class="chips" id="rdSizes"></div>
+
+      <div class="set-label">难度</div>
+      <div class="chips" id="rdDiffs"></div>
+
+      <button class="big-btn primary" id="rdStart" style="margin-top:24px">开始游戏</button>
+      <button class="big-btn" id="rdRecords" style="margin-top:10px">我的记录</button>
+      <button class="big-btn" id="rdGuide" style="margin-top:10px">技巧教程</button>
+      <div class="menu-note" style="margin-top:14px">
+        格子多的棋盘会小一些，建议先用 9×9 试试
+      </div>
+    </div>
+  </div>
+
+  <!-- ============ 技巧教程 ============ -->
+  <div class="screen" id="scr-guide">
+    <div class="topbar">
+      <button class="back" id="gdBack">‹ 返回</button>
+      <span class="topbar-title">技巧教程</span>
+      <span class="topbar-sub"></span>
+    </div>
+    <div id="guideBody"></div>
+  </div>
+
+  <!-- ============ 我的记录 ============ -->
+  <div class="screen" id="scr-records">
+    <div class="topbar">
+      <button class="back" id="rcBack">‹ 返回</button>
+      <span class="topbar-title">我的记录</span>
+      <span class="topbar-sub"></span>
+    </div>
+    <div id="recBody"></div>
+  </div>
+
+  <!-- ============ 游戏页 ============ -->
+  <div class="screen" id="scr-game">
+    <div class="topbar">
+      <button class="back" id="gmBack">‹ 返回</button>
+      <span class="topbar-title" id="gmTitle">—</span>
+      <span class="topbar-sub" id="gmTimer">00:00</span>
+    </div>
+
+    <div class="board-wrap">
+      <div class="board" id="board"></div>
+    </div>
+
+    <div class="pad-wrap">
+      <div class="pad" id="pad"></div>
+    </div>
+
+    <div class="actions">
+      <button class="act hint" id="actHint">提示</button>
+      <button class="act check" id="actCheck">检查</button>
+      <button class="act reveal" id="actReveal">对答案</button>
+    </div>
+
+    <div class="actions" style="padding-top:9px">
+      <button class="cand-toggle" id="actCand">显示候选数</button>
+    </div>
+
+    <div class="msg" id="msg"></div>
+  </div>
+
+  <!-- ============ 通关弹窗 ============ -->
+  <div class="mask" id="winMask">
+    <div class="win">
+      <div class="win-emoji" id="winEmoji">🎉</div>
+      <div class="win-title" id="winTitle">过关！</div>
+      <div class="win-sub" id="winSub"></div>
+      <div id="winBadges"></div>
+      <div class="win-btns">
+        <button class="win-again" id="winAgain">再来一次</button>
+        <button class="win-next" id="winNext">下一关</button>
+      </div>
+    </div>
+  </div>
+
+<script>
+{{main.js}}</script>
+</body>
+</html>

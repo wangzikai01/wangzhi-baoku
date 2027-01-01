@@ -1,0 +1,78 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no">
+<title>综测记录</title>
+<style>
+{{style.css}}</style>
+</head>
+<body>
+
+  <!-- ============ 添加 ============ -->
+  <div class="screen on" id="scr-add">
+    <div class="topbar">
+      <div class="tb-row">
+        <span class="tb-title">综测记录</span>
+        <span class="tb-sp"></span>
+        <span class="tb-badge" id="addBadge">—</span>
+      </div>
+      <div class="tabs">
+        <button class="tab on" data-go="add">添加</button>
+        <button class="tab" data-go="list">记录</button>
+      </div>
+    </div>
+    <div class="pad">
+      <div class="card">
+        <label class="lb">名称 <span class="must">*</span></label>
+        <input class="fld" id="fName" type="text" placeholder="例如：国家励志奖学金证书"
+               autocomplete="off" autocorrect="off" spellcheck="false">
+
+        <label class="lb">时间 <span class="must">*</span></label>
+        <input class="fld" id="fDate" type="date">
+
+        <label class="lb">图片 <span class="must">*</span></label>
+        <div class="picker" id="picker">
+          <span class="ic">🖼</span>
+          还没有选图片<br>点下面的按钮选一张
+        </div>
+        <div class="pick-btns">
+          <label class="pick-wrap" id="wrapCamera">
+            <span class="look" id="camHint">📷 拍照</span>
+            <input type="file" id="fileCamera" accept="image/*" capture="environment">
+          </label>
+          <label class="pick-wrap">
+            <span class="look">🖼 从相册选</span>
+            <input type="file" id="fileGallery" accept="image/*">
+          </label>
+        </div>
+
+        <button class="big-btn" id="btnSave">保 存 这 条</button>
+      </div>
+      <div class="tip">提示：图片会自动压缩后存在手机里，导出 Word 时按「名称 时间」一行、图片在下一行的顺序排版。</div>
+    </div>
+  </div>
+
+  <!-- ============ 记录 ============ -->
+  <div class="screen" id="scr-list">
+    <div class="topbar">
+      <div class="tb-row">
+        <span class="tb-title">我的记录</span>
+        <span class="tb-sp"></span>
+        <span class="tb-badge" id="listBadge">—</span>
+      </div>
+      <div class="tabs">
+        <button class="tab" data-go="add">添加</button>
+        <button class="tab on" data-go="list">记录</button>
+      </div>
+    </div>
+    <div class="pad" id="listBody"></div>
+  </div>
+
+  <div class="mask" id="mask"><div class="box"><div class="sp"></div><div id="maskText">处理中…</div></div></div>
+  <div class="toast" id="toast"></div>
+
+<script>
+{{main.js}}</script>
+</body>
+</html>

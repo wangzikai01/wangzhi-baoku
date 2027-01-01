@@ -12,6 +12,7 @@
 //   旧 API 已经移到 'expo-file-system/legacy'
 // ============================================================
 
+import { validHtml } from './updates.js';
 import { Directory, File, Paths } from 'expo-file-system';
 
 const INDEX_FILE_NAME = 'modules-index.json';
@@ -51,24 +52,46 @@ function genId() {
 // 读 / 写清单
 // ------------------------------------------------------------
 
-// 读取全部模块记录。返回数组，最新的在最前面。
-export function loadModules() {
-  const file = getIndexFile();
-  if (!file.exists) return [];
+function readIndex(file) {
+  if (!file.exists) return null;
   try {
-    const list = JSON.parse(file.textSync());
-    return Array.isArray(list) ? list : [];
-  } catch (e) {
-    // 清单损坏时不崩溃，当作空的处理
-    return [];
+    const data = JSON.parse(file.textSync());
+    return Array.isArray(data) ? data : null;
+  } catch {
+    return null;
   }
 }
 
-// 保存清单（内部函数）
+function indexBackup() {
+  return new File(Paths.document, INDEX_FILE_NAME + '.bak');
+}
+
+export function loadModules() {
+  const file = getIndexFile();
+  const backup = indexBackup();
+  if (!file.exists && !backup.exists) return [];
+  const list = readIndex(file) || readIndex(backup);
+  if (!list) throw new Error('模块清单损坏，已停止写入以保护原数据');
+  return list;
+}
+
+function writeIndex(file, data) {
+  if (!file.exists) file.create();
+  file.write(data);
+  if (file.textSync() !== data) throw new Error('清单写入不完整');
+}
+
 function saveModules(list) {
   const file = getIndexFile();
-  if (!file.exists) file.create();
-  file.write(JSON.stringify(list, null, 2));
+  const before = JSON.stringify(loadModules());
+  const backup = indexBackup();
+  if (readIndex(file) || !backup.exists) writeIndex(backup, before);
+  try {
+    writeIndex(file, JSON.stringify(list));
+  } catch (error) {
+    writeIndex(file, before);
+    throw error;
+  }
 }
 
 // ------------------------------------------------------------
@@ -126,6 +149,7 @@ export function markOpened(id) {
 export function removeModule(id) {
   const list = loadModules();
   const target = list.find((m) => m.id === id);
+  if (target?.builtin) throw new Error('内置模块不可删除');
   if (target) {
     const file = new File(getModulesDir(), target.fileName);
     if (file.exists) file.delete();
@@ -143,74 +167,88 @@ export function renameModule(id, name) {
 }
 
 // ------------------------------------------------------------
-// 内置模块（第一方模块，跟着 App 一起发布）
-//
-// 和"用户导入的模块"的区别：
-//   · 已存在 → 只覆盖 HTML 文件，**id 不变**
-//     id 不变 → 假域名不变 → localStorage 不变 → 数据一条不丢
-//   · 不存在 → 新建
-// 这样开发者改完代码，用户手机上立刻是新版本，而账目还在。
-//
-// 【skipSync】如果模块记录里有 skipSync=true，说明用户手动更新过，
-//   这里就不再覆盖 —— 避免下次启动把用户的更新冲掉。
-// ------------------------------------------------------------
-export function ensureBuiltinModule(name, html) {
-  const list = loadModules();
-  const existing = list.find((m) => m.builtin && m.name === name);
-  const dir = getModulesDir();
-
-  if (existing) {
-    // 如果用户手动更新过（skipSync），就不要用 bundled 版本覆盖
-    if (existing.skipSync) return existing;
-
-    const file = new File(dir, existing.fileName);
-    if (!file.exists) file.create();
-    file.write(html);
-    const next = list.map((m) =>
-      m.id === existing.id ? { ...m, size: file.size || 0 } : m
-    );
-    saveModules(next);
-    return existing;
-  }
-
-  const id = genId();
-  const fileName = `${id}.html`;
-  const file = new File(dir, fileName);
-  if (!file.exists) file.create();
-  file.write(html);
-
-  const record = {
-    id,
-    name,
-    fileName,
-    importedAt: todayString(),
-    openCount: 0,
-    lastOpenedAt: null,
-    size: file.size || 0,
-    builtin: true,
-  };
-  list.unshift(record);
-  saveModules(list);
-  return record;
+// key 标识内置功能，id 标识设备上的 WebView 存储空间。迁移时保留原 id。
+function snapshot(record) {
+  const { fileName, version, sha256, size } = record;
+  return { fileName, version, sha256, size };
 }
 
-// 更新某个模块的 HTML 内容（用于从 GitHub 拉取最新版本）
-// 会设置 skipSync=true，防止下次启动时被 bundled 版本覆盖
-export function updateModuleHtml(id, html) {
+function readable(record) {
+  if (!record?.sha256) return false;
+  try {
+    return validHtml(readModuleHtml(record), record.sha256);
+  } catch {
+    return false;
+  }
+}
+
+// 先写入独立文件并回读校验，再切换清单。上一版留给回退使用。
+function install(list, record, pkg, previous) {
+  const fileName = record.id + '-' + genId() + '.html';
+  const file = new File(getModulesDir(), fileName);
+  const next = {
+    ...record, fileName, version: pkg.version, sha256: pkg.sha256,
+    previous, updatedAt: todayString(),
+  };
+  try {
+    file.create();
+    file.write(pkg.html);
+    if (!readable(next)) throw new Error('写入校验失败');
+    next.size = file.size;
+    saveModules(record.fileName
+      ? list.map(m => m.id === record.id ? next : m)
+      : [next, ...list]);
+  } catch (error) {
+    if (file.exists) file.delete();
+    throw error;
+  }
+  for (const old of [record, record.previous]) {
+    if (old?.fileName && old.fileName !== previous?.fileName) {
+      try {
+        const stale = new File(getModulesDir(), old.fileName);
+        if (stale.exists) stale.delete();
+      } catch { /* 清理失败不影响已安装版本 */ }
+    }
+  }
+  return next;
+}
+
+export function ensureBuiltinModule(mod) {
   const list = loadModules();
-  const target = list.find((m) => m.id === id);
-  if (!target) return { ok: false, error: '模块不存在' };
+  const existing = list.find(m => m.builtin && m.key === mod.key)
+    || list.find(m => m.builtin && !m.key && [mod.legacyName, mod.name].includes(m.name));
+  const record = existing
+    ? { ...existing, key: mod.key, name: mod.name }
+    : { id: genId(), key: mod.key, builtin: true, name: mod.name,
+        importedAt: todayString(), openCount: 0, lastOpenedAt: null };
+  delete record.skipSync;
+  // 旧版在线文件没有校验信息，且旧容器实际运行的是内置包。
+  if (record.version >= mod.version && readable(record)) {
+    if (existing.name !== mod.name) saveModules(list.map(m => m.id === record.id ? record : m));
+    return record;
+  }
+  if (record.previous?.version > mod.version && readable(record.previous)) {
+    return rollbackModule(record.id);
+  }
+  return install(list, record, mod, null);
+}
 
-  const dir = getModulesDir();
-  const file = new File(dir, target.fileName);
-  if (!file.exists) file.create();
-  file.write(html);
+export function updateModule(id, pkg) {
+  const list = loadModules();
+  const current = list.find(m => m.id === id && m.builtin);
+  if (!current || pkg.version <= current.version || !readable(current)) {
+    throw new Error('本地版本已变化或损坏，请重启后重试');
+  }
+  return install(list, current, pkg, snapshot(current));
+}
 
-  const next = list.map((m) =>
-    m.id === id
-      ? { ...m, size: file.size || 0, skipSync: true, updatedAt: todayString() }
-      : m
-  );
-  saveModules(next);
-  return { ok: true, size: file.size || 0 };
+export function rollbackModule(id) {
+  const list = loadModules();
+  const current = list.find(m => m.id === id && m.builtin);
+  if (!readable(current?.previous)) throw new Error('没有可用的备份');
+  const restored = { ...current, ...current.previous, previous: null };
+  saveModules(list.map(m => m.id === id ? restored : m));
+  const old = new File(getModulesDir(), current.fileName);
+  try { if (old.exists) old.delete(); } catch { /* 回退已生效 */ }
+  return restored;
 }
