@@ -3,7 +3,7 @@
     "key": "ledger",
     "name": "账本",
     "legacyName": "账本",
-    "version": 1
+    "version": 2
   },
   {
     "key": "sudoku",
@@ -33,6 +33,6 @@
     "key": "zongce",
     "name": "综测记录",
     "legacyName": "综测记录",
-    "version": 1
+    "version": 2
   }
 ]

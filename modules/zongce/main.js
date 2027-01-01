@@ -2,8 +2,8 @@
   //  存储：文字在 localStorage，图片在 IndexedDB
   // ============================================================
   var KEY_META = 'zz-meta-v1';
-  var RECS = [];          // [{id, name, date, thumb, w, h, added}]
-  var pending = null;     // 刚选好、还没保存的图片 {big: Blob, thumb: dataURL, w, h}
+  var RECS = [];
+  var pending = [];
   var cameraOk = false;   // 相机权限有没有拿到
 
   var DB_NAME = 'zz-img', STORE = 'imgs', DB = null;
@@ -52,9 +52,10 @@
     try { RECS = JSON.parse(localStorage.getItem(KEY_META) || '[]') || []; }
     catch (e) { RECS = []; }
   }
-  function saveMeta() {
-    try { localStorage.setItem(KEY_META, JSON.stringify(RECS)); }
-    catch (e) { toast('文字数据存不下了，请先导出、再删掉一些记录'); }
+  function saveMeta(next) {
+    try { localStorage.setItem(KEY_META, JSON.stringify(next)); }
+    catch { throw new Error('存储空间不足，请先导出备份'); }
+    RECS = next;
   }
 
   // ============================================================
@@ -115,77 +116,115 @@
     return { data: c.toDataURL('image/jpeg', quality), w: w, h: h };
   }
 
-  function handleFile(file) {
-    if (!file) return;
-    if (!/^image\//.test(file.type || '')) { toast('请选一张图片'); return; }
-    busy(true, '正在处理图片…');
-    var reader = new FileReader();
-    reader.onload = function () {
-      var img = new Image();
-      img.onload = function () {
-        try {
-          var big = drawScaled(img, 1500, 0.82);     // 给 Word 用
-          var small = drawScaled(img, 260, 0.62);    // 列表缩略图
-          pending = {
-            big: dataURLtoBlob(big.data),
-            thumb: small.data,
-            w: big.w,
-            h: big.h
-          };
-          var p = document.getElementById('picker');
-          p.className = 'picker has';
-          p.innerHTML = '<img src="' + small.data + '">';
-          toast('图片已选好（' + big.w + '×' + big.h + '）');
-        } catch (e) {
-          toast('图片处理失败：' + e);
+  // 旧记录的图片主键就是记录 id。新记录每张图有独立的主键。
+  function photos(rec) {
+    return rec.photos || [{ id: rec.id, w: rec.w, h: rec.h }];
+  }
+
+  async function preparePhoto(file, original = false) {
+    const url = URL.createObjectURL(file);
+    try {
+      const img = new Image();
+      img.src = url;
+      await img.decode();
+      const thumb = drawScaled(img, 260, 0.62).data;
+      if (original) return { big: file, thumb, w: img.naturalWidth, h: img.naturalHeight };
+      const big = drawScaled(img, 1500, 0.82);
+      return { big: dataURLtoBlob(big.data), thumb, w: big.w, h: big.h };
+    } finally {
+      URL.revokeObjectURL(url);
+    }
+  }
+
+  function renderPending() {
+    const box = document.getElementById('picker');
+    box.classList.toggle('has', pending.length > 0);
+    box.innerHTML = pending.length ? pending.map((photo, i) =>
+      '<div class="photo"><img src="' + photo.thumb + '" alt="图片 ' + (i + 1) + '">' +
+      '<button data-remove="' + i + '" aria-label="移除第' + (i + 1) + '张">×</button></div>'
+    ).join('') : '可一次选择多张图片，也可以继续添加';
+  }
+
+  document.getElementById('picker').onclick = function (event) {
+    const button = event.target.closest('[data-remove]');
+    if (!button) return;
+    pending.splice(Number(button.dataset.remove), 1);
+    renderPending();
+  };
+
+  async function selectPhotos(event) {
+    const files = Array.from(event.target.files);
+    event.target.value = '';
+    let failed = 0;
+    try {
+      for (const [i, file] of files.entries()) {
+        busy(true, '处理图片 ' + (i + 1) + ' / ' + files.length);
+        try { pending.push(await preparePhoto(file)); }
+        catch { failed++; }
+      }
+      renderPending();
+      toast('已选 ' + pending.length + ' 张' + (failed ? '，无法读取 ' + failed + ' 张' : ''));
+    } finally { busy(false); }
+  }
+
+  function readImage(id) {
+    return new Promise(resolve => getImg(id, resolve));
+  }
+
+  // 先写图片，再一次性更新记录列表。空间不足时清理本批次的图片。
+  async function appendRecords(rows) {
+    const added = [], written = [];
+    try {
+      for (const row of rows) {
+        const rec = { id: newId(), name: row.name, date: row.date, added: Date.now(),
+          thumb: row.images[0].thumb, photos: [] };
+        for (const img of row.images) {
+          const id = newId();
+          const ok = await new Promise(resolve => putImg(id, img.big, resolve));
+          if (!ok) throw new Error('图片保存失败，请检查可用空间');
+          written.push(id);
+          rec.photos.push({ id, w: img.w, h: img.h });
         }
-        busy(false);
-      };
-      img.onerror = function () { busy(false); toast('这张图片读不出来'); };
-      img.src = reader.result;
-    };
-    reader.onerror = function () { busy(false); toast('读取图片失败'); };
-    reader.readAsDataURL(file);
+        added.push(rec);
+      }
+      saveMeta(added.concat(RECS));
+    } catch (error) {
+      written.forEach(delImg);
+      throw error;
+    }
+    renderAdd();
+    renderList();
   }
 
-  // ============================================================
-  //  保存一条
-  // ============================================================
-  function saveRec() {
-    var name = document.getElementById('fName').value.trim();
-    var date = document.getElementById('fDate').value;
-    if (!name) { toast('请填「名称」'); document.getElementById('fName').focus(); return; }
-    if (!date) { toast('请选「时间」'); return; }
-    if (!pending) { toast('请先选一张图片'); return; }
-
-    var rec = {
-      id: newId(),
-      name: name,
-      date: date,
-      thumb: pending.thumb,
-      w: pending.w,
-      h: pending.h,
-      added: Date.now()
-    };
+  async function saveRec() {
+    const input = document.getElementById('fName');
+    const name = input.value.trim(), date = document.getElementById('fDate').value;
+    if (!name) { toast('请填名称'); input.focus(); return; }
+    if (!date || !pending.length) { toast('请选择时间和至少一张图片'); return; }
     busy(true, '正在保存…');
-    putImg(rec.id, pending.big, function (ok) {
-      busy(false);
-      if (!ok) { toast('图片存不下了，试试删掉一些旧记录'); return; }
-      RECS.unshift(rec);
-      saveMeta();
-      pending = null;
-      document.getElementById('fName').value = '';
-      document.getElementById('picker').className = 'picker';
-      document.getElementById('picker').innerHTML =
-        '<span class="ic">🖼</span>还没有选图片<br>点下面的按钮选一张';
-      renderAdd();
+    try {
+      await appendRecords([{ name, date, images: pending }]);
+      pending = [];
+      input.value = '';
+      renderPending();
       toast('已保存「' + name + '」');
-    });
+    } catch (error) { toast(error.message); }
+    finally { busy(false); }
   }
 
-  // ============================================================
-  //  添加页
-  // ============================================================
+  async function togglePhotos(rec, box) {
+    if (box.hasChildNodes()) { box.replaceChildren(); return; }
+    for (const photo of photos(rec)) {
+      const blob = await readImage(photo.id);
+      if (!blob) { toast('部分图片无法读取'); continue; }
+      const img = new Image();
+      const url = URL.createObjectURL(blob);
+      img.onload = img.onerror = () => URL.revokeObjectURL(url);
+      img.src = url;
+      box.appendChild(img);
+    }
+  }
+
   function renderAdd() {
     document.getElementById('addBadge').innerHTML = '已记录 <b>' + RECS.length + '</b> 条';
   }
@@ -213,10 +252,10 @@
             +   '<div class="mid">'
             +     '<div class="nm">' + esc(r.name) + '</div>'
             +     '<div class="dt">' + esc(r.date) + '</div>'
-            +     '<div class="no">第 ' + (i + 1) + ' 条 · 图片 ' + r.w + '×' + r.h + '</div>'
+            +     '<div class="no">第 ' + (i + 1) + ' 条 · ' + photos(r).length + ' 张图 · 点按查看</div>'
             +   '</div>'
             +   '<button class="del" data-del="' + r.id + '">×</button>'
-            + '</div>';
+            + '</div><div class="gallery"></div>';
     }
     box.innerHTML = html;
 
@@ -224,8 +263,9 @@
     document.getElementById('btnClear').onclick = function () {
       var b = this;
       if (b.getAttribute('data-ok') === '1') {
-        for (var i = 0; i < RECS.length; i++) delImg(RECS[i].id);
-        RECS = []; saveMeta();
+        const old = RECS;
+        try { saveMeta([]); } catch (error) { toast(error.message); return; }
+        old.forEach(rec => photos(rec).forEach(photo => delImg(photo.id)));
         renderList(); renderAdd();
         toast('全部删掉了');
         return;
@@ -239,9 +279,11 @@
   }
 
   function deleteRec(id) {
-    RECS = RECS.filter(function (r) { return r.id !== id; });
-    delImg(id);
-    saveMeta();
+    const rec = RECS.find(r => r.id === id);
+    if (!rec) return;
+    try { saveMeta(RECS.filter(r => r.id !== id)); }
+    catch (error) { toast(error.message); return; }
+    photos(rec).forEach(photo => delImg(photo.id));
     renderList(); renderAdd();
     toast('已删除一条');
   }
@@ -266,16 +308,7 @@
     for (var i = 0; i < u8.length; i++) c = t[(c ^ u8[i]) & 0xFF] ^ (c >>> 8);
     return (c ^ 0xFFFFFFFF) >>> 0;
   }
-  function utf8(s) {
-    var out = [];
-    for (var i = 0; i < s.length; i++) {
-      var c = s.charCodeAt(i);
-      if (c < 0x80) out.push(c);
-      else if (c < 0x800) out.push(0xC0 | (c >> 6), 0x80 | (c & 63));
-      else out.push(0xE0 | (c >> 12), 0x80 | ((c >> 6) & 63), 0x80 | (c & 63));
-    }
-    return new Uint8Array(out);
-  }
+  function utf8(s) { return new TextEncoder().encode(s); }
   // 只做"存储"不压缩的 zip
   function makeZip(files) {
     var parts = [], central = [], offset = 0;
@@ -375,55 +408,34 @@
 
   var EMU_MAXW = 5486400;   // A4 正文宽度约 6 英寸
 
-  function doExport() {
-    if (!RECS.length) { toast('还没有记录'); return; }
+  async function doExport() {
+    if (!RECS.length) return;
     busy(true, '正在读取图片…');
-
-    var blobs = {}, left = RECS.length, failed = 0;
-    var done = function () {
-      left--;
-      if (left > 0) return;
+    try {
+      const blobs = {};
+      for (const rec of RECS) {
+        for (const photo of photos(rec)) {
+          const blob = await readImage(photo.id);
+          if (!blob) throw new Error('「' + rec.name + '」缺少图片，已停止导出');
+          blobs[photo.id] = new Uint8Array(await blob.arrayBuffer());
+        }
+      }
       busy(true, '正在生成 Word…');
-      setTimeout(function () { packDocx(blobs, failed); }, 30);
-    };
-    for (var i = 0; i < RECS.length; i++) {
-      (function (r) {
-        getImg(r.id, function (blob) {
-          if (!blob) { failed++; done(); return; }
-          if (blob.arrayBuffer) {
-            blob.arrayBuffer().then(function (buf) {
-              blobs[r.id] = new Uint8Array(buf);
-              done();
-            })['catch'](function () { failed++; done(); });
-          } else {
-            var fr = new FileReader();
-            fr.onload = function () { blobs[r.id] = new Uint8Array(fr.result); done(); };
-            fr.onerror = function () { failed++; done(); };
-            fr.readAsArrayBuffer(blob);
-          }
-        });
-      })(RECS[i]);
-    }
+      packDocx(blobs);
+    } catch (error) { busy(false); toast(error.message); }
   }
 
-  function packDocx(blobs, failed) {
+  function packDocx(blobs) {
     var media = [], rels = [], body = '', pid = 1;
-
-    for (var i = 0; i < RECS.length; i++) {
-      var r = RECS[i];
-      if (!blobs[r.id]) continue;
-      var fname = 'image' + (i + 1) + '.jpg';
-      var rid = 'rId' + (i + 1);
-      media.push({ name: 'word/media/' + fname, data: blobs[r.id] });
-      rels.push('<Relationship Id="' + rid + '" Type="http://schemas.openxmlformats.org/officeDocument/2006/relationships/image" Target="media/' + fname + '"/>');
-
-      // 顺序：名称 + 时间 一行，下一行是图片
-      body += pText(esc(r.name) + '　　' + esc(r.date), true, 28);
-
-      var w = r.w || 1000, h = r.h || 750;
-      var cx = Math.round(w * 9525), cy = Math.round(h * 9525);
-      if (cx > EMU_MAXW) { cy = Math.round(cy * EMU_MAXW / cx); cx = EMU_MAXW; }
-      body += pImage(rid, pid++, cx, cy, fname);
+    for (const rec of RECS) {
+      body += pText(esc(rec.name) + '　　' + esc(rec.date), true, 28);
+      for (const photo of photos(rec)) {
+        const fname = 'image' + pid + '.jpg', rid = 'rId' + pid;
+        media.push({ name: 'word/media/' + fname, data: blobs[photo.id] });
+        rels.push('<Relationship Id="' + rid + '" Type="http://schemas.openxmlformats.org/officeDocument/2006/relationships/image" Target="media/' + fname + '"/>');
+        const scale = Math.min(9525, EMU_MAXW / photo.w, 8000000 / photo.h);
+        body += pImage(rid, pid++, Math.round(photo.w * scale), Math.round(photo.h * scale), fname);
+      }
       body += '<w:p/>';
     }
 
@@ -482,8 +494,7 @@
         return;
       }
       var mb = (zipBytes.length / 1048576).toFixed(1);
-      toast('导出成功！' + media.length + ' 张图，' + mb + 'MB\n存到了：' + (res.saved || []).join(' + ')
-        + (failed ? '\n（有 ' + failed + ' 张图读不出来，已跳过）' : ''));
+      toast('导出成功！' + media.length + ' 张图，' + mb + 'MB\n存到了：' + (res.saved || []).join(' + '));
     });
   }
 
@@ -512,8 +523,103 @@
   // ============================================================
   //  事件
   // ============================================================
-  document.getElementById('fileCamera').onchange = function (e) { handleFile(e.target.files[0]); e.target.value = ''; };
-  document.getElementById('fileGallery').onchange = function (e) { handleFile(e.target.files[0]); e.target.value = ''; };
+  // 只读本模块新旧版本生成的未压缩 DOCX，不执行文档内容或访问外部链接。
+  function readDocx(bytes) {
+    const view = new DataView(bytes.buffer, bytes.byteOffset, bytes.byteLength);
+    const u32 = offset => view.getUint32(offset, true);
+    const u16 = offset => view.getUint16(offset, true);
+    const decoder = new TextDecoder();
+    const files = new Map();
+    const invalid = () => { throw new Error('请选择综测记录直接导出的完整 Word 文件'); };
+    const end = bytes.length - 22;
+    if (end < 0 || u32(end) !== 0x06054b50) invalid();
+    let pos = 0;
+    while (pos < u32(end + 16)) {
+      if (pos + 30 > end || u32(pos) !== 0x04034b50 || u16(pos + 8) !== 0) invalid();
+      const start = pos + 30;
+      const name = decoder.decode(bytes.subarray(start, start + u16(pos + 26)));
+      const data = start + u16(pos + 26) + u16(pos + 28);
+      const next = data + u32(pos + 18);
+      if (next > end || files.has(name)) invalid();
+      const content = bytes.subarray(data, next);
+      if (crc32(content) !== u32(pos + 14)) invalid();
+      files.set(name, content);
+      pos = next;
+    }
+    if (pos !== u32(end + 16) || files.size !== u16(end + 10)) invalid();
+    function xml(path) {
+      const source = decoder.decode(files.get(path));
+      if (/<!DOCTYPE/i.test(source)) invalid();
+      const doc = new DOMParser().parseFromString(source, 'application/xml');
+      if (doc.querySelector('parsererror')) invalid();
+      return doc;
+    }
+    const links = new Map();
+    for (const rel of xml('word/_rels/document.xml.rels').getElementsByTagName('Relationship')) {
+      links.set(rel.getAttribute('Id'), 'word/' + rel.getAttribute('Target'));
+    }
+    const rows = [];
+    let row;
+    for (const p of xml('word/document.xml').getElementsByTagNameNS('*', 'p')) {
+      const text = p.textContent.trim();
+      if (text) {
+        const match = text.match(/^(.+?)\s+(\d{4}-\d{2}-\d{2})$/);
+        if (!match || !Number.isFinite(Date.parse(match[2])) ||
+            new Date(match[2]).toISOString().slice(0, 10) !== match[2]) invalid();
+        row = { name: match[1], date: match[2], files: [] };
+        rows.push(row);
+      }
+      for (const ref of p.getElementsByTagNameNS('*', 'blip')) {
+        const path = links.get(ref.getAttribute('r:embed'));
+        const image = files.get(path);
+        if (!row || !image || image[0] !== 255 || image[1] !== 216) invalid();
+        row.files.push(new Blob([image], { type: 'image/jpeg' }));
+        files.delete(path);
+      }
+    }
+    if (!rows.length || rows.some(row => !row.files.length)) invalid();
+    return rows;
+  }
+
+  async function fingerprint(name, date, blobs) {
+    const parts = [name, date];
+    for (const blob of blobs) {
+      if (!blob) return null;
+      parts.push(blob.size, crc32(new Uint8Array(await blob.arrayBuffer())));
+    }
+    return JSON.stringify(parts);
+  }
+
+  async function importWord(event) {
+    const file = event.target.files[0];
+    event.target.value = '';
+    if (!file) return;
+    busy(true, '正在核对 Word 记录…');
+    try {
+      const rows = readDocx(new Uint8Array(await file.arrayBuffer()));
+      const seen = new Set(), fresh = [];
+      for (const rec of RECS) {
+        if (!rows.some(r => r.name === rec.name && r.date === rec.date)) continue;
+        const blobs = await Promise.all(photos(rec).map(photo => readImage(photo.id)));
+        seen.add(await fingerprint(rec.name, rec.date, blobs));
+      }
+      for (const row of rows) {
+        const key = await fingerprint(row.name, row.date, row.files);
+        if (seen.has(key)) continue;
+        seen.add(key);
+        row.images = [];
+        for (const blob of row.files) row.images.push(await preparePhoto(blob, true));
+        fresh.push(row);
+      }
+      if (fresh.length) await appendRecords(fresh);
+      toast('导入 ' + fresh.length + ' 条，跳过重复 ' + (rows.length - fresh.length) + ' 条');
+    } catch (error) { toast('导入失败：' + error.message); }
+    finally { busy(false); }
+  }
+
+  document.getElementById('wordFile').onchange = importWord;
+  document.getElementById('fileCamera').onchange = selectPhotos;
+  document.getElementById('fileGallery').onchange = selectPhotos;
   document.getElementById('btnSave').onclick = saveRec;
 
   document.addEventListener('click', function (e) {
@@ -528,6 +634,8 @@
     }
     var del = t.closest ? t.closest('[data-del]') : null;
     if (del) { deleteRec(del.getAttribute('data-del')); return; }
+    const card = t.closest('.rec');
+    if (card) togglePhotos(RECS.find(r => r.id === card.dataset.id), card.nextElementSibling);
   });
 
   // ---------- 启动 ----------

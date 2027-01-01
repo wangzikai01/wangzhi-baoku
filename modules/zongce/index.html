@@ -34,7 +34,7 @@
         <label class="lb">图片 <span class="must">*</span></label>
         <div class="picker" id="picker">
           <span class="ic">🖼</span>
-          还没有选图片<br>点下面的按钮选一张
+          还没有选图片<br>可以多选或分次添加
         </div>
         <div class="pick-btns">
           <label class="pick-wrap" id="wrapCamera">
@@ -42,8 +42,8 @@
             <input type="file" id="fileCamera" accept="image/*" capture="environment">
           </label>
           <label class="pick-wrap">
-            <span class="look">🖼 从相册选</span>
-            <input type="file" id="fileGallery" accept="image/*">
+            <span class="look">🖼 相册多选</span>
+            <input type="file" id="fileGallery" multiple accept="image/*">
           </label>
         </div>
 
@@ -66,7 +66,14 @@
         <button class="tab on" data-go="list">记录</button>
       </div>
     </div>
-    <div class="pad" id="listBody"></div>
+    <div class="pad">
+      <label class="pick-wrap import-word">
+        <span class="look">从 Word 导入记录</span>
+        <input type="file" id="wordFile" accept=".docx,application/vnd.openxmlformats-officedocument.wordprocessingml.document">
+      </label>
+      <p class="tip">请选择本应用直接导出的 .docx 文件。保留现有记录，自动跳过重复项。</p>
+      <div id="listBody"></div>
+    </div>
   </div>
 
   <div class="mask" id="mask"><div class="box"><div class="sp"></div><div id="maskText">处理中…</div></div></div>

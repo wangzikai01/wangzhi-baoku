@@ -1,7 +1,7 @@
 {
   "ledger": {
-    "version": 1,
-    "sha256": "bbeb3bbaeb285d15c927fcd6ba4a10806b55d3d75a9bca437f0814044322ff57"
+    "version": 2,
+    "sha256": "f8e80a7d927449895aa4c48e89317d160950c9a4b55202299d272a7d341fdb82"
   },
   "sudoku": {
     "version": 1,
@@ -20,7 +20,7 @@
     "sha256": "8946df671cc5574d62ceb664b05397f9514fdbf4cf6bcac02f268582eb51447d"
   },
   "zongce": {
-    "version": 1,
-    "sha256": "5069731cc803918293317ab9c85118fc49247bd0ce2ce0a89983564ef81889cc"
+    "version": 2,
+    "sha256": "c2be6c16dd5f4adae361e50614f48de0e64da6550ed45a23af48801ddcefc4a4"
   }
 }

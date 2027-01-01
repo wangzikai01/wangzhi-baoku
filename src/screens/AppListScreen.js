@@ -270,7 +270,7 @@ export default function AppListScreen({ onOpenModule, reloadToken }) {
             hitSlop={12}
             style={({ pressed }) => [styles.settingsBtn, pressed && styles.settingsBtnPressed]}
           >
-            <Text style={styles.settingsBtnText}>⚙</Text>
+            <Text style={styles.settingsBtnText}>更新</Text>
           </Pressable>
 
           <Pressable
@@ -353,7 +353,7 @@ export default function AppListScreen({ onOpenModule, reloadToken }) {
         >
           <Pressable style={styles.modalSheet} onPress={() => {}}>
             <View style={styles.modalHeader}>
-              <Text style={styles.modalTitle}>设置</Text>
+              <Text style={styles.modalTitle}>更新内置模块</Text>
               <Pressable onPress={() => !updating && setSettingsVisible(false)} hitSlop={10}>
                 <Text style={styles.modalClose}>✕</Text>
               </Pressable>
@@ -454,7 +454,7 @@ const styles = StyleSheet.create({
     gap: 10,
   },
   settingsBtn: {
-    width: 36,
+    paddingHorizontal: 13,
     height: 36,
     borderRadius: 18,
     backgroundColor: '#F2F3F5',
@@ -465,7 +465,7 @@ const styles = StyleSheet.create({
     opacity: 0.8,
   },
   settingsBtnText: {
-    fontSize: 18,
+    fontSize: 14, fontWeight: '600', color: colors.text,
   },
 
   // ② 工具栏

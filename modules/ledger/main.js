@@ -208,7 +208,7 @@
     var list = load();
     var exp = 0, inc = 0;
     for (var i = 0; i < list.length; i++) {
-      if (!inRange(list[i], r)) continue;
+      if (list[i].counted === false || !inRange(list[i], r)) continue;
       if (list[i].type === 'income') inc += list[i].amount;
       else exp += list[i].amount;
     }
@@ -291,6 +291,7 @@
         groups.push(index[rec.date]);
       }
       index[rec.date].items.push(rec);
+      if (rec.counted === false) continue;
       if (rec.type === 'income') index[rec.date].inc += rec.amount;
       else index[rec.date].exp += rec.amount;
     }
@@ -314,7 +315,7 @@
               +   '<div class="rec-ico">' + iconOf(it.cat) + '</div>'
               +   '<div class="rec-mid">'
               +     '<div class="rec-name">' + esc(rowTitle(it)) + '</div>'
-              +     '<div class="rec-sub">' + esc(subtitle) + '</div>'
+              +     '<div class="rec-sub">' + (it.counted === false ? '<strong class="skipped">不计统计</strong>' : '') + esc(subtitle) + '</div>'
               +   '</div>'
               +   '<div class="rec-amt' + (isIncome ? ' income' : '') + '">'
               +     (isIncome ? '+' : '-') + money(it.amount)
@@ -348,7 +349,7 @@
 
     for (var i = 0; i < list.length; i++) {
       var it = list[i];
-      if (!inRange(it, r)) continue;
+      if (it.counted === false || !inRange(it, r)) continue;
       if (it.type === 'income') inc += it.amount; else exp += it.amount;
       if (it.type !== want) continue;
 
@@ -857,6 +858,7 @@
     var rec = {
       id: newId(),
       type: r.type,
+      counted: r.counted !== false,
       amount: r.amount,
       cat: r.cat,
       peer: r.peer || '',          // 交易对方
@@ -1126,9 +1128,10 @@
   }
 
   // ---------- 日期选择器 ----------
+  function pickerPeriod() { return pickerTarget === 'period' ? period : 'day'; }
   function pickerCanNext() {
     var now = new Date();
-    if (period === 'month' || period === 'year') return pkYear < now.getFullYear();
+    if (pickerPeriod() === 'month' || pickerPeriod() === 'year') return pkYear < now.getFullYear();
     return pkYear < now.getFullYear() || (pkYear === now.getFullYear() && pkMonth < now.getMonth());
   }
 
@@ -1137,16 +1140,16 @@
     var title = document.getElementById('pkTitle');
     var today = todayStr();
     var has = recordDateSet();
-    var isYear = (period === 'year');
+    var isYear = (pickerPeriod() === 'year');
     // 修改记录时，高亮的是那条记录的日期；记账时高亮的是 addDate；平时高亮的是当前筛选期间
     var selDate = (pickerTarget === 'edit' && editing) ? editing.date
               : (pickerTarget === 'add') ? addDate
               : null;
-    var selRange = selDate ? computeRange(parseYmd(selDate), period) : getRange();
+    var selRange = selDate ? computeRange(parseYmd(selDate), pickerPeriod()) : getRange();
 
     title.textContent = isYear
       ? '选择年份'
-      : (period === 'month' ? pkYear + '年' : pkYear + '年' + (pkMonth + 1) + '月');
+      : (pickerPeriod() === 'month' ? pkYear + '年' : pkYear + '年' + (pkMonth + 1) + '月');
     document.getElementById('pkPrev').disabled = isYear;
     document.getElementById('pkNext').disabled = isYear || !pickerCanNext();
 
@@ -1171,7 +1174,7 @@
     }
 
     // 天：完整日历
-    if (period === 'day') {
+    if (pickerPeriod() === 'day') {
       var first = new Date(pkYear, pkMonth, 1);
       var startDow = first.getDay();
       var days = new Date(pkYear, pkMonth + 1, 0).getDate();
@@ -1195,7 +1198,7 @@
     }
 
     // 周：一周一行
-    if (period === 'week') {
+    if (pickerPeriod() === 'week') {
       var f2 = new Date(pkYear, pkMonth, 1);
       var dow2 = (f2.getDay() + 6) % 7;
       var cur = new Date(f2); cur.setDate(f2.getDate() - dow2);
@@ -1265,6 +1268,7 @@
   var addDate = todayStr();     // 记账时选择的日期，默认今天
 
   function openSheet() {
+    document.getElementById('addCount').checked = true;
     addDate = todayStr();       // 每次打开都重置为今天
     document.getElementById('amount').value = '';
     document.getElementById('note').value = '';
@@ -1286,6 +1290,7 @@
     document.getElementById('editAmount').value = Number(rec.amount).toFixed(2);
     document.getElementById('editPeer').value = rec.peer || '';
     document.getElementById('editNote').value = rec.note || '';
+    document.getElementById('editCount').checked = rec.counted !== false;
     document.getElementById('editDate').textContent = rec.date;
     document.getElementById('editTip').textContent = '';
     renderEditSeg();
@@ -1329,6 +1334,7 @@
     var found = null;
     for (var i = 0; i < list.length; i++) {
       if (list[i].id === editing.id) {
+        list[i].counted = document.getElementById('editCount').checked;
         list[i].type = editing.type;
         list[i].amount = Math.round(amt * 100) / 100;
         list[i].cat = editing.cat;
@@ -1399,8 +1405,8 @@
     var a = new Date(anchor.getFullYear(), anchor.getMonth(), anchor.getDate());
     if (period === 'day') a.setDate(a.getDate() + delta);
     else if (period === 'week') a.setDate(a.getDate() + delta * 7);
-    else if (period === 'year') a.setFullYear(a.getFullYear() + delta);
-    else a.setMonth(a.getMonth() + delta);
+    else if (period === 'year') a.setFullYear(a.getFullYear() + delta, 0, 1);
+    else a.setMonth(a.getMonth() + delta, 1);
     return a;
   }
   function canGoNext() { return ymd(shiftAnchorDate(1)) <= todayStr(); }
@@ -1425,20 +1431,18 @@
   }
 
   document.getElementById('pkPrev').onclick = function () {
-    if (period === 'month') { pkYear -= 1; }
+    if (pickerPeriod() === 'month') { pkYear -= 1; }
     else { pkMonth -= 1; if (pkMonth < 0) { pkMonth = 11; pkYear -= 1; } }
     renderPicker();
   };
   document.getElementById('pkNext').onclick = function () {
     if (!pickerCanNext()) return;
-    if (period === 'month') { pkYear += 1; }
+    if (pickerPeriod() === 'month') { pkYear += 1; }
     else { pkMonth += 1; if (pkMonth > 11) { pkMonth = 0; pkYear += 1; } }
     renderPicker();
   };
   document.getElementById('pickerToday').onclick = function () {
-    anchor = new Date();
-    closePicker();
-    render();
+    applyDate(todayStr());
   };
 
   document.getElementById('pickerBody').onclick = function (e) {
@@ -1468,6 +1472,10 @@
       picked = pkYear + '-' + pad(m + 1) + '-01';
     }
 
+    applyDate(picked);
+  };
+
+  function applyDate(picked) {
     // 从"修改记录"进来的 → 只改那条记录的日期
     if (pickerTarget === 'edit' && editing) {
       editing.date = picked;
@@ -1601,6 +1609,7 @@
     var list = load();
     list.unshift(makeRecord({
       type: curType,
+      counted: document.getElementById('addCount').checked,
       amount: Math.round(amount * 100) / 100,
       cat: guessCat(note, isIncome),
       note: note,
